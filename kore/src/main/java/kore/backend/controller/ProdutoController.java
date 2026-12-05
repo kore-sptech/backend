@@ -13,6 +13,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 
 import java.util.List;
 
@@ -51,7 +55,6 @@ public class ProdutoController {
             @PathVariable Long fkUsuario
     ) {
         try {
-            // O serviço precisará ser atualizado para receber o fkUsuario
             List<Produto> p = produtoService.listarTodosProdutos(fkUsuario);
             if (p.isEmpty()) {
                 return ResponseEntity.noContent().build();
@@ -59,7 +62,26 @@ public class ProdutoController {
             return ResponseEntity.ok().body(p);
         } catch (Exception e) {
             if (e instanceof DataAccessException) {
-                // adicionar logs depois
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            }
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        }
+    }
+
+    @Operation(summary = "Listagem paginada de produtos", description = "Lista os produtos do usuário por página")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Página de produtos retornada com sucesso"),
+            @ApiResponse(responseCode = "503", description = "Erro ao acessar o banco")
+    })
+    @GetMapping("/{fkUsuario}/paginado")
+    public ResponseEntity<Page<Produto>> listarProdutosPaginado(
+            @PathVariable Long fkUsuario,
+            @PageableDefault(size = 10, sort = { "nome", "id" }, direction = Sort.Direction.ASC) Pageable pageable
+    ) {
+        try {
+            return ResponseEntity.ok(produtoService.listarTodosProdutos(fkUsuario, pageable));
+        } catch (Exception e) {
+            if (e instanceof DataAccessException) {
                 return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
             }
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
