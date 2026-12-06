@@ -48,4 +48,20 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
                         Usuario usuario,
                         LocalDateTime referencia,
                         StatusAgendamento status);
+
+        @Query("SELECT COALESCE(SUM(a.preco), 0.0) FROM Agendamento a " +
+                        "WHERE a.usuario = :usuario AND a.inicio >= :inicio AND a.inicio < :fim " +
+                        "AND a.status <> :statusExcluido")
+        Double sumPrecoByUsuarioAndPeriodoExcluindoStatus(
+                        @Param("usuario") Usuario usuario,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fim") LocalDateTime fim,
+                        @Param("statusExcluido") StatusAgendamento statusExcluido);
+
+        @Query("SELECT COALESCE(SUM(a.preco), 0.0) FROM Agendamento a " +
+                        "WHERE a.usuario = :usuario AND a.inicio >= :inicio AND a.inicio < :fim")
+        Double sumPrecoByUsuarioAndPeriodo(
+                        @Param("usuario") Usuario usuario,
+                        @Param("inicio") LocalDateTime inicio,
+                        @Param("fim") LocalDateTime fim);
 }

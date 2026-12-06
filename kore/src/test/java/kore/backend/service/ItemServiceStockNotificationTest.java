@@ -10,6 +10,7 @@ import kore.backend.repository.ProdutoRepository;
 import kore.backend.repository.TransacaoRepository;
 import kore.backend.repository.UsuarioRepository;
 import kore.backend.service.TransacaoService;
+import kore.backend.service.cache.MetricasCacheService;
 import kore.backend.service.validation.ItemValidationService;
 import kore.backend.service.validation.TransacaoValidationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,7 +39,8 @@ class ItemServiceStockNotificationTest {
         TransacaoService transacaoService = new TransacaoService(
                 mock(TransacaoRepository.class),
                 mock(AgendamentoRepository.class),
-                mock(TransacaoValidationService.class));
+                mock(TransacaoValidationService.class),
+                mock(MetricasCacheService.class));
         itemService = new ItemService(
                 itemRepository,
                 mock(ProdutoRepository.class),

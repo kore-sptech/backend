@@ -25,6 +25,7 @@ import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.model.Agendamento;
 import kore.backend.model.Foto;
 import kore.backend.repository.AgendamentoRepository;
+import kore.backend.service.cache.MetricasCacheService;
 import kore.backend.service.policy.AgendamentoPolicy;
 import kore.backend.service.validation.AgendamentoValidationService;
 
@@ -40,6 +41,7 @@ public class AgendamentoService {
     private final AgendamentoPolicy agendamentoPolicy;
     private final NotificationOutboxService notificationOutboxService;
     private final S3StorageService s3StorageService;
+    private final MetricasCacheService metricasCacheService;
 
     @Value("${app.rabbitmq.routing-key.appointment}")
     private String appointmentRoutingKey;
@@ -49,7 +51,8 @@ public class AgendamentoService {
     public AgendamentoService(AgendamentoRepository agendamentoRepository, FotoRepository fotoRepository,
             ItemRepository itemRepository, TransacaoRepository transacaoRepository,
             AgendamentoValidationService agendamentoValidationService, AgendamentoPolicy agendamentoPolicy,
-            NotificationOutboxService notificationOutboxService, S3StorageService s3StorageService) {
+            NotificationOutboxService notificationOutboxService, S3StorageService s3StorageService,
+            MetricasCacheService metricasCacheService) {
         this.agendamentoRepository = agendamentoRepository;
         this.fotoRepository = fotoRepository;
         this.itemRepository = itemRepository;
@@ -58,6 +61,7 @@ public class AgendamentoService {
         this.agendamentoPolicy = agendamentoPolicy;
         this.notificationOutboxService = notificationOutboxService;
         this.s3StorageService = s3StorageService;
+        this.metricasCacheService = metricasCacheService;
     }
 
     @Transactional
@@ -81,13 +85,17 @@ public class AgendamentoService {
 
         this.fotoRepository.saveAll(fotos);
 
-        return this.agendamentoRepository.save(agendamento);
+        Agendamento salvo = this.agendamentoRepository.save(agendamento);
+        metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+        return salvo;
     }
 
     @Transactional
     public void deletar(Long id) {
         Agendamento agendamento = this.agendamentoRepository.findById(id)
                 .orElseThrow(AgendamentoNaoEncontradoException::new);
+
+        Long usuarioId = agendamento.getUsuario() != null ? agendamento.getUsuario().getId() : null;
 
         this.itemRepository.deleteAllByAgendamento(agendamento);
 
@@ -99,6 +107,7 @@ public class AgendamentoService {
         this.fotoRepository.deleteAll(fotos);
 
         this.agendamentoRepository.delete(agendamento);
+        metricasCacheService.invalidarPorUsuario(usuarioId);
     }
 
     public List<AgendamentoResponseDTO> listarEntreDatas(LocalDateTime inicio, LocalDateTime fim, Usuario usuario) {
@@ -150,7 +159,12 @@ public class AgendamentoService {
 
         agendamentoEncontrado.setReferencias(fotosNovas);
         this.fotoRepository.saveAll(fotosNovas);
-        return agendamentoRepository.save(agendamentoEncontrado);
+        Agendamento atualizado = agendamentoRepository.save(agendamentoEncontrado);
+        Long usuarioId = agendamentoEncontrado.getUsuario() != null
+                ? agendamentoEncontrado.getUsuario().getId()
+                : (usuario != null ? usuario.getId() : null);
+        metricasCacheService.invalidarPorUsuario(usuarioId);
+        return atualizado;
     }
 
     @Transactional
@@ -182,6 +196,11 @@ public class AgendamentoService {
         agendamentoPolicy.validarCancelamento(agendamento);
         agendamento.setStatus(StatusAgendamento.CANCELADO);
         this.agendamentoRepository.save(agendamento);
+
+        Long usuarioId = agendamento.getUsuario() != null
+                ? agendamento.getUsuario().getId()
+                : (usuario != null ? usuario.getId() : null);
+        metricasCacheService.invalidarPorUsuario(usuarioId);
 
         NotificationMessage msg = new NotificationMessage(
                 "appointment-cancelled:" + agendamento.getId(),

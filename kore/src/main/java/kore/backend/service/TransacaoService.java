@@ -7,10 +7,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import kore.backend.config.cache.RedisCacheConfig;
 import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.exception.RecursoNaoEncontradoException;
 import kore.backend.model.Agendamento;
 import kore.backend.repository.AgendamentoRepository;
+import kore.backend.service.cache.MetricasCacheService;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -35,12 +38,15 @@ public class TransacaoService {
         private final TransacaoRepository transacaoRepository;
         private final AgendamentoRepository agendamentoRepository;
         private final TransacaoValidationService transacaoValidationService;
+        private final MetricasCacheService metricasCacheService;
 
         public TransacaoService(TransacaoRepository transacaoRepository, AgendamentoRepository agendamentoRepository,
-                        TransacaoValidationService transacaoValidationService) {
+                        TransacaoValidationService transacaoValidationService,
+                        MetricasCacheService metricasCacheService) {
                 this.transacaoRepository = transacaoRepository;
                 this.agendamentoRepository = agendamentoRepository;
                 this.transacaoValidationService = transacaoValidationService;
+                this.metricasCacheService = metricasCacheService;
         }
 
         @Transactional
@@ -48,7 +54,9 @@ public class TransacaoService {
                 Transacao transacao = TransacaoMapper.fromDto(transacaoDTO);
                 validarValorTransacao(transacao);
                 transacao.setUsuario(usuario);
-                return transacaoRepository.save(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
         }
 
         @Transactional
@@ -62,7 +70,9 @@ public class TransacaoService {
                 transacao.setUsuario(usuario);
                 transacao.setSessao(agendamento);
 
-                return transacaoRepository.save(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
         }
 
         @Transactional
@@ -75,9 +85,15 @@ public class TransacaoService {
                 transacao.setUsuario(usuario);
                 transacao.setProduto(produto);
                 validarValorTransacao(transacao);
-                return transacaoRepository.save(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
         }
 
+        @Cacheable(
+                        cacheNames = RedisCacheConfig.CACHE_METRICAS,
+                        key = "@metricasCacheService.chaveAtual(#usuario.id)",
+                        condition = "#usuario != null && #usuario.id != null")
         public MetricasDTO calcularMetricas(Usuario usuario) {
                 LocalDate hoje = LocalDate.now();
                 LocalDateTime inicioMesAtual = hoje.withDayOfMonth(1).atStartOfDay();
@@ -117,25 +133,18 @@ public class TransacaoService {
                                 .map(MetricasDTO.GastoPorCategoria::categoria)
                                 .orElse(null);
 
-                // ── faturamentoBruto = total de entradas do mês atual ────────────────────
-                // Semântica: receita bruta realizada no período
-                List<Agendamento> agendamentos = this.agendamentoRepository
-                                .findByInicioBetweenAndUsuario(inicioMesAtual, inicioProximoMes, usuario);
+                // ── faturamentoBruto = soma dos agendamentos não cancelados do mês atual ─
+                Double faturamentoBruto = Optional.ofNullable(
+                                agendamentoRepository.sumPrecoByUsuarioAndPeriodoExcluindoStatus(
+                                                usuario, inicioMesAtual, inicioProximoMes, StatusAgendamento.CANCELADO))
+                                .orElse(0.0);
 
-                Double faturamentoDeAgendamentos = agendamentos.stream()
-                                .filter(a -> !a.getStatus().equals(StatusAgendamento.CANCELADO))
-                                .mapToDouble(a -> a.getPreco() != null ? a.getPreco() : 0.0)
-                                .sum();
-
-                Double faturamentoBruto = faturamentoDeAgendamentos;
-
-                // ── Previsão do próximo mês via agendamentos ─────────────────────────────
+                // ── Previsão do próximo mês via agendamentos do usuário ──────────────────
                 LocalDateTime fimProximoMes = inicioProximoMes.plusMonths(1);
-                Double previsaoProximoMes = agendamentoRepository
-                                .findByInicioBetween(inicioProximoMes, fimProximoMes)
-                                .stream()
-                                .mapToDouble(a -> a.getPreco() != null ? a.getPreco() : 0.0)
-                                .sum();
+                Double previsaoProximoMes = Optional.ofNullable(
+                                agendamentoRepository.sumPrecoByUsuarioAndPeriodo(
+                                                usuario, inicioProximoMes, fimProximoMes))
+                                .orElse(0.0);
 
                 // ── Totais do mês anterior para comparação ───────────────────────────────
                 Double entradasMesAnterior = Optional.ofNullable(
@@ -180,11 +189,14 @@ public class TransacaoService {
 
         @Transactional
         public void deletarTransacao(Long id) {
-                this.transacaoRepository.findById(id)
+                Transacao transacao = this.transacaoRepository.findById(id)
                                 .orElseThrow(() -> new RecursoNaoEncontradoException("Transação não encontrada", id));
+                Long usuarioId = transacao.getUsuario() != null ? transacao.getUsuario().getId() : null;
                 this.transacaoRepository.deleteById(id);
+                metricasCacheService.invalidarPorUsuario(usuarioId);
         }
 
+        @Transactional
         public Transacao atualizarTransacao(Long id, TransacaoDTO transacaoDTO) {
 
                 Transacao transacao = this.transacaoRepository.findById(id)
@@ -200,7 +212,10 @@ public class TransacaoService {
                         this.agendamentoRepository.save(transacao.getSessao());
                 }
 
-                return this.transacaoRepository.save(transacao);
+                Transacao atualizada = this.transacaoRepository.save(transacao);
+                Long usuarioId = transacao.getUsuario() != null ? transacao.getUsuario().getId() : null;
+                metricasCacheService.invalidarPorUsuario(usuarioId);
+                return atualizada;
         }
 
         @Transactional(readOnly = true)
