@@ -76,10 +76,13 @@ public class ProdutoController {
     @GetMapping("/{fkUsuario}/paginado")
     public ResponseEntity<Page<Produto>> listarProdutosPaginado(
             @PathVariable Long fkUsuario,
+            @RequestParam(required = false) String busca,
+            @RequestParam(required = false) Long categoriaId,
             @PageableDefault(size = 10, sort = { "nome", "id" }, direction = Sort.Direction.ASC) Pageable pageable
     ) {
         try {
-            return ResponseEntity.ok(produtoService.listarTodosProdutos(fkUsuario, pageable));
+            return ResponseEntity.ok(
+                    produtoService.buscarProdutosPaginado(fkUsuario, busca, categoriaId, pageable));
         } catch (Exception e) {
             if (e instanceof DataAccessException) {
                 return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();

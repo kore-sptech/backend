@@ -87,6 +87,12 @@ public class ProdutoService {
         return produtoRepository.findAllByFkUsuario(fkUsuario, pageable);
     }
 
+    public Page<Produto> buscarProdutosPaginado(Long fkUsuario, String busca, Long categoriaId, Pageable pageable) {
+        produtoPolicy.validarUsuario(fkUsuario);
+        String termo = (busca == null || busca.isBlank()) ? null : busca.trim();
+        return produtoRepository.buscarPaginado(fkUsuario, termo, categoriaId, pageable);
+    }
+
     @Transactional
     public Produto atualizarProduto(Long fkUsuario, Long id, ProdutoDTO produtoDTO) {
         Produto p = produtoPolicy.validarProdutoDoUsuario(id, fkUsuario);
