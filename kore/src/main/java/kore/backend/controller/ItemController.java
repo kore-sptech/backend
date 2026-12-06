@@ -50,7 +50,8 @@ public class ItemController {
     @GetMapping("/{id}/paginado")
     public ResponseEntity<Page<Item>> buscarEstoquePaginado(
             @PathVariable Long id,
-            @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable pageable) {
+            //@PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable pageable)
+            @PageableDefault(size = 10) Pageable pageable ){
         return ResponseEntity.ok(itemService.listarEstoquePaginado(id, pageable));
     }
 
