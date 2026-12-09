@@ -7,6 +7,7 @@ public record ItemDTO(
         LocalDateTime dataEntrada,
         Boolean seAtivo,
         BigDecimal valorUnitario,
-        LocalDateTime dataValidade
+        LocalDateTime dataValidade,
+        Boolean novoItem
 ) {
 }

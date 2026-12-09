@@ -9,10 +9,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import kore.backend.config.cache.RedisCacheConfig;
 import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.exception.RecursoNaoEncontradoException;
 import kore.backend.model.Agendamento;
 import kore.backend.repository.AgendamentoRepository;
+import kore.backend.service.cache.MetricasCacheService;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -22,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 import kore.backend.dto.MetricasDTO;
 import kore.backend.dto.TransacaoDTO;
 import kore.backend.mapper.TransacaoMapper;
+import kore.backend.model.Produto;
 import kore.backend.model.Transacao;
 import kore.backend.model.Usuario;
 import kore.backend.model.enums.CategoriaTransacao;
@@ -36,12 +40,15 @@ public class TransacaoService {
         private final TransacaoRepository transacaoRepository;
         private final AgendamentoRepository agendamentoRepository;
         private final TransacaoValidationService transacaoValidationService;
+        private final MetricasCacheService metricasCacheService;
 
         public TransacaoService(TransacaoRepository transacaoRepository, AgendamentoRepository agendamentoRepository,
-                        TransacaoValidationService transacaoValidationService) {
+                        TransacaoValidationService transacaoValidationService,
+                        MetricasCacheService metricasCacheService) {
                 this.transacaoRepository = transacaoRepository;
                 this.agendamentoRepository = agendamentoRepository;
                 this.transacaoValidationService = transacaoValidationService;
+                this.metricasCacheService = metricasCacheService;
         }
 
         @Transactional
@@ -49,7 +56,9 @@ public class TransacaoService {
                 Transacao transacao = TransacaoMapper.fromDto(transacaoDTO);
                 validarValorTransacao(transacao);
                 transacao.setUsuario(usuario);
-                return transacaoRepository.save(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
         }
 
         @Transactional
@@ -63,12 +72,31 @@ public class TransacaoService {
                 transacao.setUsuario(usuario);
                 transacao.setSessao(agendamento);
 
-                return transacaoRepository.save(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
         }
 
-        public MetricasDTO calcularMetricas(Usuario usuario) {
+        @Transactional
+        public Transacao criarTransacaoDeEstoque(BigDecimal valor, String nome, Usuario usuario, Produto produto) {
+                Transacao transacao = new Transacao();
+                transacao.setValor(valor);
+                transacao.setNome(nome);
+                transacao.setTipo(TipoTransacao.SAIDA);
+                transacao.setCategoria(CategoriaTransacao.MATERIAS);
+                transacao.setUsuario(usuario);
+                transacao.setProduto(produto);
+                validarValorTransacao(transacao);
+                Transacao salva = transacaoRepository.save(transacao);
+                metricasCacheService.invalidarPorUsuario(usuario != null ? usuario.getId() : null);
+                return salva;
+        }
 
-                // ── Janelas de tempo ─────────────────────────────────────────────────────
+        @Cacheable(
+                        cacheNames = RedisCacheConfig.CACHE_METRICAS,
+                        key = "@metricasCacheService.chaveAtual(#usuario.id)",
+                        condition = "#usuario != null && #usuario.id != null")
+        public MetricasDTO calcularMetricas(Usuario usuario) {
                 LocalDate hoje = LocalDate.now();
                 LocalDateTime inicioMesAtual = hoje.withDayOfMonth(1).atStartOfDay();
                 LocalDateTime inicioProximoMes = inicioMesAtual.plusMonths(1);
@@ -94,9 +122,9 @@ public class TransacaoService {
                 List<MetricasDTO.GastoPorCategoria> gastosPorCategoria = rawGastos.stream()
                                 .map(row -> {
                                         CategoriaTransacao categoria = (CategoriaTransacao) row[0];
-                                        BigDecimal valor = ((BigDecimal) row[1]);
-                                        BigDecimal percentual = totalSaidas.compareTo(BigDecimal.ZERO) > 0
-                                                        ? (valor.divide(totalSaidas)).multiply(new BigDecimal(100))
+                                        BigDecimal valor = (BigDecimal) row[1];
+                                        BigDecimal percentual = totalSaidas.signum() > 0
+                                                        ? valor.multiply(BigDecimal.valueOf(100)).divide(totalSaidas, 2, RoundingMode.HALF_UP)
                                                         : BigDecimal.ZERO;
                                         return new MetricasDTO.GastoPorCategoria(categoria, valor, percentual);
                                 })
@@ -107,25 +135,18 @@ public class TransacaoService {
                                 .map(MetricasDTO.GastoPorCategoria::categoria)
                                 .orElse(null);
 
-                // ── faturamentoBruto = total de entradas do mês atual ────────────────────
-                // Semântica: receita bruta realizada no período
-                List<Agendamento> agendamentos = this.agendamentoRepository
-                                .findByInicioBetweenAndUsuario(inicioMesAtual, inicioProximoMes, usuario);
+                // ── faturamentoBruto = soma dos agendamentos não cancelados do mês atual ─
+                BigDecimal faturamentoBruto = Optional.ofNullable(
+                                agendamentoRepository.sumPrecoByUsuarioAndPeriodoExcluindoStatus(
+                                                usuario, inicioMesAtual, inicioProximoMes, StatusAgendamento.CANCELADO))
+                                .orElse(BigDecimal.ZERO);
 
-                BigDecimal faturamentoDeAgendamentos = agendamentos.stream()
-                                .filter(a -> !a.getStatus().equals(StatusAgendamento.CANCELADO))
-                                .map(a -> a.getPreco() != null ? a.getPreco() : BigDecimal.ZERO)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
-
-                BigDecimal faturamentoBruto = faturamentoDeAgendamentos;
-
-                // ── Previsão do próximo mês via agendamentos ─────────────────────────────
+                // ── Previsão do próximo mês via agendamentos do usuário ──────────────────
                 LocalDateTime fimProximoMes = inicioProximoMes.plusMonths(1);
-                BigDecimal previsaoProximoMes = agendamentoRepository
-                                .findByInicioBetween(inicioProximoMes, fimProximoMes)
-                                .stream()
-                                .map(a -> a.getPreco() != null ? a.getPreco() : BigDecimal.ZERO)
-                                .reduce(BigDecimal.ZERO, BigDecimal::add);
+                BigDecimal previsaoProximoMes = Optional.ofNullable(
+                                agendamentoRepository.sumPrecoByUsuarioAndPeriodo(
+                                                usuario, inicioProximoMes, fimProximoMes))
+                                .orElse(BigDecimal.ZERO);
 
                 // ── Totais do mês anterior para comparação ───────────────────────────────
                 BigDecimal entradasMesAnterior = Optional.ofNullable(
@@ -162,22 +183,23 @@ public class TransacaoService {
         }
 
         private BigDecimal calcularVariacao(BigDecimal valorAtual, BigDecimal valorAnterior) {
-                if (valorAnterior == null || valorAnterior.compareTo(BigDecimal.ZERO) == 0) {
-                        return (valorAtual == null || valorAtual.compareTo(BigDecimal.ZERO) == 0) ? BigDecimal.ZERO : BigDecimal.valueOf(100);
+                if (valorAnterior == null || valorAnterior.signum() == 0) {
+                        return (valorAtual == null || valorAtual.signum() == 0) ? BigDecimal.ZERO : BigDecimal.valueOf(100);
                 }
-                return valorAtual
-                        .subtract(valorAnterior)
-                        .divide(valorAnterior, 2, RoundingMode.HALF_UP)
-                        .multiply(BigDecimal.valueOf(100));
+                return valorAtual.subtract(valorAnterior).multiply(BigDecimal.valueOf(100))
+                                .divide(valorAnterior, 2, RoundingMode.HALF_UP);
         }
 
         @Transactional
         public void deletarTransacao(Long id) {
-                this.transacaoRepository.findById(id)
+                Transacao transacao = this.transacaoRepository.findById(id)
                                 .orElseThrow(() -> new RecursoNaoEncontradoException("Transação não encontrada", id));
+                Long usuarioId = transacao.getUsuario() != null ? transacao.getUsuario().getId() : null;
                 this.transacaoRepository.deleteById(id);
+                metricasCacheService.invalidarPorUsuario(usuarioId);
         }
 
+        @Transactional
         public Transacao atualizarTransacao(Long id, TransacaoDTO transacaoDTO) {
 
                 Transacao transacao = this.transacaoRepository.findById(id)
@@ -193,7 +215,10 @@ public class TransacaoService {
                         this.agendamentoRepository.save(transacao.getSessao());
                 }
 
-                return this.transacaoRepository.save(transacao);
+                Transacao atualizada = this.transacaoRepository.save(transacao);
+                Long usuarioId = transacao.getUsuario() != null ? transacao.getUsuario().getId() : null;
+                metricasCacheService.invalidarPorUsuario(usuarioId);
+                return atualizada;
         }
 
         @Transactional(readOnly = true)

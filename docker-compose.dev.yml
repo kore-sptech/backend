@@ -1,19 +1,23 @@
 services:
   database:
     image: mysql:9
-    user: "0:0"
+    user: "1000:1000"
     environment:
-      MYSQL_ROOT_PASSWORD: ""
-      MYSQL_ALLOW_EMPTY_PASSWORD: yes
-      MYSQL_DATABASE: test
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_ONETIME_PASSWORD: ""
+      MYSQL_DATABASE: kore_db
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
       MYSQL_LOWER_CASE_TABLE_NAMES: "1"
+      TZ: America/Sao_Paulo
     ports:
       - "127.0.0.1:3306:3306"
-    command: --bind-address=0.0.0.0 --socket=/var/run/mysqld/mysqld.sock
+    command: --bind-address=0.0.0.0 --socket=/var/run/mysqld/mysqld.sock --default-time-zone=America/Sao_Paulo
     tmpfs:
       - /var/run/mysqld
     volumes:
       - MYSQL_DATA_DEV:/var/lib/mysql:z
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
       # - ./kore/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/schema.sql:z
     healthcheck:
       test:
@@ -45,11 +49,16 @@ services:
       # porta de debug remoto (attach do IDE), opcional
       - "5005:5005"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/test
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ""
-      JWT_SECRET: ${JWT_SECRET:-my-secret-key}
+      SPRING_PROFILES_ACTIVE: dev
+      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/kore_db?serverTimezone=America/Sao_Paulo
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?MYSQL_USER is required}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       FRONT_END_URL: ${FRONT_END_URL:-http://localhost:5173}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      TZ: America/Sao_Paulo
+      JAVA_TOOL_OPTIONS: -Duser.timezone=America/Sao_Paulo -XX:MaxRAMPercentage=75.0
     volumes:
       # live reload: o código do host é montado no container; o
       # dev-entrypoint.sh observa src/ e recompila a cada alteração,
@@ -65,6 +74,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      redis:
+        condition: service_healthy
 
   kore-notification:
     build:
@@ -74,12 +85,12 @@ services:
     image: kore-notification:dev
     env_file:
       - .env
-    ports:
-      - "8081:8081"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/test
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ""
+      SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/notification_db?serverTimezone=America/Sao_Paulo
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?MYSQL_USER is required}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+      TZ: America/Sao_Paulo
+      JAVA_TOOL_OPTIONS: -Duser.timezone=America/Sao_Paulo -XX:MaxRAMPercentage=75.0
 
     volumes:
       - ./notification:/app:z
@@ -93,9 +104,14 @@ services:
 
   rabbitmq:
     image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?RABBITMQ_DEFAULT_USER is required}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?RABBITMQ_DEFAULT_PASS is required}
     ports:
       - "5672:5672"
       - "15672:15672"
+    volumes:
+      - RABBITMQ_DATA_DEV:/var/lib/rabbitmq
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "status"]
       interval: 10s
@@ -103,6 +119,19 @@ services:
       retries: 5
       start_period: 30s
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: redis-server --maxmemory 128mb --maxmemory-policy allkeys-lru --save "" --appendonly no
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
 volumes:
   MYSQL_DATA_DEV:
+  RABBITMQ_DATA_DEV:
   maven_repo:

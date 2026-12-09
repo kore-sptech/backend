@@ -1,7 +1,7 @@
 package kore.notification.entities.valueObject;
 
 public enum NotificationType {
-    APPOIMENTMENT,
+    APPOINTMENT,
     PAYMENT,
     STOCK;
 
