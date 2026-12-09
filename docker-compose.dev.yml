@@ -1,7 +1,6 @@
 services:
   database:
     image: mysql:9
-    user: "1000:1000"
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
       MYSQL_ONETIME_PASSWORD: ""

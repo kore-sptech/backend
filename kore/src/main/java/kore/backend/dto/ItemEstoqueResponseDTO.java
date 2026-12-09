@@ -2,11 +2,12 @@ package kore.backend.dto;
 
 import kore.backend.model.Item;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 public record ItemEstoqueResponseDTO(
         Long id,
-        Float valorUnitario,
+        BigDecimal valorUnitario,
         LocalDateTime dataValidade,
         Boolean seAtivo,
         Long produtoId,

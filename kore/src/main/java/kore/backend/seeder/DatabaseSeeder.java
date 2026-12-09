@@ -11,6 +11,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -189,7 +190,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 if (random.nextBoolean()) {
                     valorUnitario += 0.50;
                 }
-                item.setValorUnitario((float) valorUnitario);
+                item.setValorUnitario(BigDecimal.valueOf(valorUnitario));
                 item.setSeAtivo(true);
 
                 LocalDateTime dtEntrada = LocalDateTime.now().minusDays(random.nextInt(60));
@@ -212,7 +213,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 }
 
                 if (j >= metade) {
-                    transacaoServiceCriarCompra(salvo, Double.valueOf(itemSalvo.getValorUnitario()), usuario,
+                    transacaoServiceCriarCompra(salvo, itemSalvo.getValorUnitario(), usuario,
                             dtEntrada);
                 }
             }
@@ -295,7 +296,7 @@ public class DatabaseSeeder implements CommandLineRunner {
                 Agendamento agendamento = new Agendamento();
                 agendamento.setCliente(cliente);
                 agendamento.setTelefone(telefone);
-                agendamento.setPreco(preco);
+                agendamento.setPreco(BigDecimal.valueOf(preco));
                 agendamento.setInicio(inicioSessao);
                 agendamento.setFim(fimSessao);
                 agendamento.setFormaPagamento(random.nextBoolean() ? FormaPagamento.PIX : FormaPagamento.CREDITO);
@@ -314,7 +315,7 @@ public class DatabaseSeeder implements CommandLineRunner {
 
                 if (inicioSessao.isBefore(LocalDateTime.now())) {
                     Transacao tx = new Transacao();
-                    tx.setValor(preco);
+                    tx.setValor(BigDecimal.valueOf(preco));
                     tx.setNome("Sessão: " + servico + " — " + cliente);
                     tx.setTipo(TipoTransacao.ENTRADA);
                     tx.setCategoria(CategoriaTransacao.SESSAO);
@@ -389,7 +390,7 @@ public class DatabaseSeeder implements CommandLineRunner {
         log.info("Database Seeder executado com sucesso! Notificações atreladas a entidades reais criadas.");
     }
 
-    private void transacaoServiceCriarCompra(Produto produto, Double valor, Usuario usuario, LocalDateTime data) {
+    private void transacaoServiceCriarCompra(Produto produto, BigDecimal valor, Usuario usuario, LocalDateTime data) {
         Transacao transacao = new Transacao();
         transacao.setValor(valor);
         transacao.setNome("Reposição de estoque — " + produto.getNome());

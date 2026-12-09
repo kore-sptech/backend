@@ -21,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -74,7 +75,7 @@ public class ItemService {
         List<Item> salvos = itemRepository.saveAll(estoque);
 
         if (Boolean.TRUE.equals(itemDTO.novoItem()) && itemDTO.valorUnitario() != null) {
-            double valorTotal = quantidade * itemDTO.valorUnitario();
+            BigDecimal valorTotal = itemDTO.valorUnitario().multiply(BigDecimal.valueOf(quantidade));
             Usuario usuario = usuarioRepository.findById(produto.getFkUsuario())
                     .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado", produto.getFkUsuario()));
             transacaoService.criarTransacaoDeEstoque(

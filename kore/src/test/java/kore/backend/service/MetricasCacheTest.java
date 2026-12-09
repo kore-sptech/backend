@@ -38,6 +38,7 @@ import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -81,21 +82,21 @@ class MetricasCacheTest {
         Usuario u1 = usuario(1L);
         Usuario u2 = usuario(2L);
 
-        stubMetricas(u1, 1000.0, 400.0, 1200.0, 800.0);
-        stubMetricas(u2, 500.0, 100.0, 600.0, 300.0);
+        stubMetricas(u1, BigDecimal.valueOf(1000.0), BigDecimal.valueOf(400.0), BigDecimal.valueOf(1200.0), BigDecimal.valueOf(800.0));
+        stubMetricas(u2, BigDecimal.valueOf(500.0), BigDecimal.valueOf(100.0), BigDecimal.valueOf(600.0), BigDecimal.valueOf(300.0));
 
         MetricasDTO primeira = transacaoService.calcularMetricas(u1);
         MetricasDTO segunda = transacaoService.calcularMetricas(u1);
         MetricasDTO outroUsuario = transacaoService.calcularMetricas(u2);
 
         assertEquals(primeira, segunda);
-        assertEquals(1000.0, primeira.totalEntradas());
-        assertEquals(600.0, primeira.saldoAtual());
-        assertEquals(1200.0, primeira.faturamentoBruto());
-        assertEquals(800.0, primeira.previsaoProximoMes());
+        assertEquals(BigDecimal.valueOf(1000.0), primeira.totalEntradas());
+        assertEquals(BigDecimal.valueOf(600.0), primeira.saldoAtual());
+        assertEquals(BigDecimal.valueOf(1200.0), primeira.faturamentoBruto());
+        assertEquals(BigDecimal.valueOf(800.0), primeira.previsaoProximoMes());
 
-        assertEquals(500.0, outroUsuario.totalEntradas());
-        assertEquals(600.0, outroUsuario.faturamentoBruto());
+        assertEquals(BigDecimal.valueOf(500.0), outroUsuario.totalEntradas());
+        assertEquals(BigDecimal.valueOf(600.0), outroUsuario.faturamentoBruto());
 
         // Para u1 foram 2 chamadas ao método, mas apenas 1 ida ao repositório (2 queries de ENTRADA: mês atual + anterior)
         verify(transacaoRepository, times(2))
@@ -112,8 +113,8 @@ class MetricasCacheTest {
         Usuario u1 = usuario(1L);
         Usuario u2 = usuario(2L);
 
-        stubMetricas(u1, 1000.0, 200.0, 900.0, 500.0);
-        stubMetricas(u2, 300.0, 50.0, 400.0, 100.0);
+        stubMetricas(u1, BigDecimal.valueOf(1000.0), BigDecimal.valueOf(200.0), BigDecimal.valueOf(900.0), BigDecimal.valueOf(500.0));
+        stubMetricas(u2, BigDecimal.valueOf(300.0), BigDecimal.valueOf(50.0), BigDecimal.valueOf(400.0), BigDecimal.valueOf(100.0));
 
         // Popula cache para u1 e u2
         transacaoService.calcularMetricas(u1);
@@ -121,7 +122,7 @@ class MetricasCacheTest {
 
         // 1) Criar transação para u1 invalida u1, mas mantém u2 em cache
         when(transacaoRepository.save(any(Transacao.class))).thenAnswer(inv -> inv.getArgument(0));
-        TransacaoDTO dto = new TransacaoDTO(150.0, "Tinta preta", TipoTransacao.SAIDA, CategoriaTransacao.INSUMOS);
+        TransacaoDTO dto = new TransacaoDTO(BigDecimal.valueOf(150.0), "Tinta preta", TipoTransacao.SAIDA, CategoriaTransacao.INSUMOS);
         transacaoService.criarTransacao(dto, u1);
 
         transacaoService.calcularMetricas(u1);
@@ -152,17 +153,17 @@ class MetricasCacheTest {
         JacksonJsonRedisSerializer<MetricasDTO> serializer = new JacksonJsonRedisSerializer<>(MetricasDTO.class);
 
         MetricasDTO original = new MetricasDTO(
-                2500.50,
-                700.25,
-                1800.25,
+                BigDecimal.valueOf(2500.50),
+                BigDecimal.valueOf(700.25),
+                BigDecimal.valueOf(1800.25),
                 CategoriaTransacao.INSUMOS,
                 List.of(
-                        new MetricasDTO.GastoPorCategoria(CategoriaTransacao.INSUMOS, 500.25, 71.44),
-                        new MetricasDTO.GastoPorCategoria(CategoriaTransacao.MATERIAS, 200.0, 28.56)),
-                2800.0,
-                3200.0,
-                25.0,
-                new MetricasDTO.MetricasMesPassado(25.0, -10.5));
+                        new MetricasDTO.GastoPorCategoria(CategoriaTransacao.INSUMOS, BigDecimal.valueOf(500.25), BigDecimal.valueOf(71.44)),
+                        new MetricasDTO.GastoPorCategoria(CategoriaTransacao.MATERIAS, BigDecimal.valueOf(200.0), BigDecimal.valueOf(28.56))),
+                BigDecimal.valueOf(2800.0),
+                BigDecimal.valueOf(3200.0),
+                BigDecimal.valueOf(25.0),
+                new MetricasDTO.MetricasMesPassado(BigDecimal.valueOf(25.0), BigDecimal.valueOf(-10.5)));
 
         byte[] bytes = serializer.serialize(original);
         assertNotNull(bytes);
@@ -175,7 +176,7 @@ class MetricasCacheTest {
 
         // Também valida caso com principalGasto == null e lista vazia
         MetricasDTO vazio = new MetricasDTO(
-                0.0, 0.0, 0.0, null, List.of(), 0.0, 0.0, 0.0, new MetricasDTO.MetricasMesPassado(0.0, 0.0));
+                BigDecimal.valueOf(0.0), BigDecimal.valueOf(0.0), BigDecimal.valueOf(0.0), null, List.of(), BigDecimal.valueOf(0.0), BigDecimal.valueOf(0.0), BigDecimal.valueOf(0.0), new MetricasDTO.MetricasMesPassado(BigDecimal.valueOf(0.0), BigDecimal.valueOf(0.0)));
         assertEquals(vazio, serializer.deserialize(serializer.serialize(vazio)));
     }
 
@@ -214,18 +215,18 @@ class MetricasCacheTest {
 
             Usuario u1 = usuario(10L);
             when(repo.sumValorByUsuarioAndTipoAndPeriodo(eq(u1), eq(TipoTransacao.ENTRADA), any(), any()))
-                    .thenReturn(800.0);
+                    .thenReturn(BigDecimal.valueOf(800.0));
             when(repo.sumValorByUsuarioAndTipoAndPeriodo(eq(u1), eq(TipoTransacao.SAIDA), any(), any()))
-                    .thenReturn(200.0);
+                    .thenReturn(BigDecimal.valueOf(200.0));
             when(repo.sumSaidaByCategoria(eq(u1), any(), any())).thenReturn(List.of());
             when(agRepo.sumPrecoByUsuarioAndPeriodoExcluindoStatus(eq(u1), any(), any(), eq(StatusAgendamento.CANCELADO)))
-                    .thenReturn(900.0);
-            when(agRepo.sumPrecoByUsuarioAndPeriodo(eq(u1), any(), any())).thenReturn(400.0);
+                    .thenReturn(BigDecimal.valueOf(900.0));
+            when(agRepo.sumPrecoByUsuarioAndPeriodo(eq(u1), any(), any())).thenReturn(BigDecimal.valueOf(400.0));
 
             // Mesmo com o cache lançando exceção em get/put/evict, nenhuma exceção deve vazar
             MetricasDTO resultado = assertDoesNotThrow(() -> service.calcularMetricas(u1));
-            assertEquals(800.0, resultado.totalEntradas());
-            assertEquals(600.0, resultado.saldoAtual());
+            assertEquals(BigDecimal.valueOf(800.0), resultado.totalEntradas());
+            assertEquals(BigDecimal.valueOf(600.0), resultado.saldoAtual());
 
             assertDoesNotThrow(() -> cacheService.invalidarPorUsuario(10L));
         }
@@ -257,7 +258,7 @@ class MetricasCacheTest {
         req.setCliente("Cliente Teste");
         req.setTelefone("11999999999");
         req.setFormaPagamento(FormaPagamento.PIX);
-        req.setPreco(350.0);
+        req.setPreco(BigDecimal.valueOf(350.0));
         req.setInicio(LocalDateTime.now().plusDays(1));
         req.setFim(LocalDateTime.now().plusDays(1).plusHours(2));
         req.setReferencias(List.of(1L));
@@ -273,7 +274,7 @@ class MetricasCacheTest {
                 .usuario(u)
                 .inicio(req.getInicio())
                 .fim(req.getFim())
-                .preco(350.0)
+                .preco(BigDecimal.valueOf(350.0))
                 .status(StatusAgendamento.PENDENTE)
                 .build();
         when(agRepo.findById(10L)).thenReturn(Optional.of(existente));
@@ -291,7 +292,23 @@ class MetricasCacheTest {
         verify(cacheService, times(3)).invalidarPorUsuario(42L);
     }
 
-    private void stubMetricas(Usuario usuario, double entradas, double saidas, double faturamento, double previsao) {
+    @Test
+    void calculaPercentuaisComDivisaoDecimalPeriodica() {
+        Usuario usuario = usuario(77L);
+        stubMetricas(usuario, new BigDecimal("10.00"), new BigDecimal("3.00"), BigDecimal.ZERO, BigDecimal.ZERO);
+        when(transacaoRepository.sumSaidaByCategoria(eq(usuario), any(), any()))
+                .thenReturn(List.of(
+                        new Object[] { CategoriaTransacao.INSUMOS, new BigDecimal("1.00") },
+                        new Object[] { CategoriaTransacao.MATERIAS, new BigDecimal("2.00") }));
+
+        MetricasDTO metricas = transacaoService.calcularMetricas(usuario);
+
+        assertEquals(new BigDecimal("7.00"), metricas.saldoAtual());
+        assertEquals(new BigDecimal("33.33"), metricas.gastosPorCategoria().get(0).percentual());
+        assertEquals(new BigDecimal("66.67"), metricas.gastosPorCategoria().get(1).percentual());
+    }
+
+    private void stubMetricas(Usuario usuario, BigDecimal entradas, BigDecimal saidas, BigDecimal faturamento, BigDecimal previsao) {
         when(transacaoRepository.sumValorByUsuarioAndTipoAndPeriodo(
                 eq(usuario), eq(TipoTransacao.ENTRADA), any(), any())).thenReturn(entradas);
         when(transacaoRepository.sumValorByUsuarioAndTipoAndPeriodo(
