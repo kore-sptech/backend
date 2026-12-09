@@ -14,6 +14,10 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 
 @RestController
 @RequestMapping("/estoque")
@@ -38,6 +42,19 @@ public class ItemController {
         }
         return ResponseEntity.ok().body(estoque);
     }
+
+    @Operation(summary = "Buscar estoque paginado", description = "Lista os itens ativos de um produto, por página")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Página de itens retornada com sucesso")
+    })
+    @GetMapping("/{id}/paginado")
+    public ResponseEntity<Page<Item>> buscarEstoquePaginado(
+            @PathVariable Long id,
+            //@PageableDefault(size = 10, sort = "id", direction = Sort.Direction.ASC) Pageable pageable)
+            @PageableDefault(size = 10) Pageable pageable ){
+        return ResponseEntity.ok(itemService.listarEstoquePaginado(id, pageable));
+    }
+
     @Operation(summary = "Buscar estoque por agendamento", description = "Lista os itens de estoque vinculados a um agendamento específico")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Itens encontrados com sucesso"),

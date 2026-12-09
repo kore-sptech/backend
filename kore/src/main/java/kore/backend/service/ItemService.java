@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 @Slf4j
 @Service
@@ -90,6 +92,10 @@ public class ItemService {
                 .orElse(Collections.emptyList());
         ;
         return itens;
+    }
+
+    public Page<Item> listarEstoquePaginado(Long produtoFk, Pageable pageable) {
+        return itemRepository.buscarAtivosPaginado(produtoFk, pageable);
     }
 
     @Transactional
