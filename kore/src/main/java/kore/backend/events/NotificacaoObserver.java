@@ -4,7 +4,6 @@ import jakarta.transaction.Transactional;
 import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.model.Agendamento;
 import kore.backend.model.Notificacao;
-import kore.backend.model.enums.StatusAgendamento;
 import kore.backend.model.enums.TipoNotificacao;
 import kore.backend.repository.AgendamentoRepository;
 import kore.backend.repository.NotificacaoRepository;
@@ -81,9 +80,6 @@ public class NotificacaoObserver {
                 .build();
 
         notificacaoRepository.save(notificacao);
-
-        agendamento.setStatus(StatusAgendamento.AGUARDANDO);
-        agendamentoRepository.save(agendamento);
 
         log.info("Notificação salva para agendamento ID: {}", agendamento.getId());
 

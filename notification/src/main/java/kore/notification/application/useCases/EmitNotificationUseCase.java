@@ -40,7 +40,12 @@ public class EmitNotificationUseCase {
                 request.message(),
                 NotificationType.valueOf(request.type()),
                 NotificationLevel.valueOf(request.level()),
-                request.sourceEventId());
+                request.sourceEventId(),
+                request.userId(),
+                request.eventType(),
+                request.entityType(),
+                request.entityId(),
+                request.actionType());
 
         notification = notificationRepository.save(notification);
 
@@ -53,10 +58,23 @@ public class EmitNotificationUseCase {
     }
 
     public static record NotificationRequest(
-            String title, String message, String type, String level, String sourceEventId) {
+            String title,
+            String message,
+            String type,
+            String level,
+            String sourceEventId,
+            Long userId,
+            String eventType,
+            String entityType,
+            Long entityId,
+            String actionType) {
 
         public NotificationRequest(String title, String message, String type, String level) {
-            this(title, message, type, level, null);
+            this(title, message, type, level, null, null, null, null, null, null);
+        }
+
+        public NotificationRequest(String title, String message, String type, String level, String sourceEventId) {
+            this(title, message, type, level, sourceEventId, null, null, null, null, null);
         }
     }
 

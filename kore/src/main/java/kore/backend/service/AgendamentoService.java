@@ -24,10 +24,13 @@ import kore.backend.dto.HorarioDisponivelDTO;
 import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.model.Agendamento;
 import kore.backend.model.Foto;
+import kore.backend.model.Transacao;
 import kore.backend.repository.AgendamentoRepository;
 import kore.backend.service.cache.MetricasCacheService;
 import kore.backend.service.policy.AgendamentoPolicy;
 import kore.backend.service.validation.AgendamentoValidationService;
+import kore.backend.model.enums.CategoriaTransacao;
+import kore.backend.model.enums.TipoTransacao;
 
 @Slf4j
 @Service
@@ -183,9 +186,32 @@ public class AgendamentoService {
         Agendamento agendamento = this.agendamentoRepository.findById(agendamentoId)
                 .orElseThrow(AgendamentoNaoEncontradoException::new);
 
-        agendamentoPolicy.validarPagamento(agendamento);
+        agendamentoPolicy.validarPagamento(agendamento, usuario);
+        registrarPagamento(agendamento);
         agendamento.setStatus(StatusAgendamento.CONFIRMADO_PAGAMENTO);
         this.agendamentoRepository.save(agendamento);
+        Long usuarioId = agendamento.getUsuario() != null
+                ? agendamento.getUsuario().getId()
+                : (usuario != null ? usuario.getId() : null);
+        metricasCacheService.invalidarPorUsuario(usuarioId);
+    }
+
+    private void registrarPagamento(Agendamento agendamento) {
+        if (agendamento.getPreco() == null || agendamento.getPreco().signum() <= 0) {
+            throw new IllegalArgumentException("Valor da transação deve ser maior que zero");
+        }
+
+        Transacao transacao = agendamento.getTransacao();
+        if (transacao == null) transacao = new Transacao();
+
+        transacao.setSessao(agendamento);
+        transacao.setValor(agendamento.getPreco());
+        transacao.setNome("Sessão: " + agendamento.getCliente());
+        transacao.setTipo(TipoTransacao.ENTRADA);
+        transacao.setCategoria(CategoriaTransacao.SESSAO);
+        transacao.setUsuario(agendamento.getUsuario());
+        agendamento.setTransacao(transacao);
+        transacaoRepository.save(transacao);
     }
 
     @Transactional

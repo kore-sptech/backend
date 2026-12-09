@@ -1,5 +1,6 @@
 package kore.backend.config.security;
 
+import jakarta.servlet.DispatcherType;
 import kore.backend.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +58,10 @@ public class SecurityConfiguration {
 
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
+                        // A autorização da requisição inicial continua exigindo JWT;
+                        // o redespacho assíncrono mantém a conexão SSE autenticada.
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+
                         // 2. Libera expressamente as requisições OPTIONS (Preflight do navegador)
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 

@@ -72,6 +72,8 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    ports:
+      - "8081:8081"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mysql://database:3306/notification_db?serverTimezone=America/Sao_Paulo
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:?MYSQL_USER is required}

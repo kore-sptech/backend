@@ -2,6 +2,7 @@ package kore.backend.handler;
 
 import kore.backend.exception.AgendamentoNaoEncontradoException;
 import kore.backend.exception.CredencialExistenteException;
+import kore.backend.exception.ProdutoComTransacoesException;
 import kore.backend.exception.RecursoNaoEncontradoException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,13 @@ public class GlobalExeptionHandler {
                 return ResponseEntity.status(HttpStatus.CONFLICT)
                                 .body(ErrorResponse.of(HttpStatus.CONFLICT,
                                                 ex.getMessage(), request));
+        }
+
+        @ExceptionHandler(ProdutoComTransacoesException.class)
+        public ResponseEntity<ErrorResponse> handleProdutoComTransacoes(
+                        ProdutoComTransacoesException ex, HttpServletRequest request) {
+                return ResponseEntity.status(HttpStatus.CONFLICT)
+                                .body(ErrorResponse.of(HttpStatus.CONFLICT, ex.getMessage(), request));
         }
 
         // ── 401 — Credenciais inválidas ────────────────────────────────────────

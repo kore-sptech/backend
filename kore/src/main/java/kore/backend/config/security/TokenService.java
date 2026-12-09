@@ -24,6 +24,7 @@ public class TokenService {
             return JWT.create()
                     .withIssuer(ISSUER)
                     .withSubject(usuario.getEmail())
+                    .withClaim("userId", usuario.getId())
                     .withExpiresAt(java.util.Date.from(Instant.now().plusSeconds(ONE_HOUR_IN_SECONDS)))
                     .sign(algorithm);
         } catch (JWTCreationException exception) {

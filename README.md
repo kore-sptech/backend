@@ -179,7 +179,7 @@ O backend principal expõe o fluxo SSE em:
 /sse/stream
 ```
 
-O frontend se conecta a esse endpoint via `NotificationProvider`, permitindo notificações instantâneas sem polling constante.
+O endpoint SSE legado do Kore envia os eventos de agendamento da sessão. Os eventos consumidos pelo microsserviço são disponibilizados pela API autenticada de notificações e atualizados no frontend a cada 15 segundos.
 
 ## Mensageria
 
@@ -191,6 +191,10 @@ notification.stock.below-threshold
 ```
 
 A API grava os eventos em um outbox transacional e só os marca como publicados após confirmação do RabbitMQ. O microsserviço valida e persiste cada notificação idempotentemente na tabela `notifications`. Após três tentativas de consumo, mensagens rejeitadas são encaminhadas para a DLQ `kore.notification.events.dlq` pela exchange `kore.notification.events.dlx`.
+
+Os cenários publicados são agendamento próximo/cancelado, estoque na transição para abaixo do limite e insumos próximos do vencimento ou vencidos ainda ativos. A interface consulta o histórico do Kore e o do microsserviço; o segundo expõe `GET /notificacoes` e `PATCH /notificacoes/{id}/lida|ignorar`, protegido pelo mesmo JWT e limitado ao `userId` autenticado. O frontend atualiza o histórico a cada 15 segundos para receber eventos que não passam pelo SSE legado do Kore.
+
+O microsserviço é exposto em `http://localhost:8081`; configure `VITE_NOTIFICATION_API_URL` no frontend quando a URL diferir. Os dois backends precisam usar o mesmo `JWT_SECRET`, e `FRONT_END_URL` define a origem CORS. Após atualizar para tokens com o claim `userId`, usuários com um token antigo devem entrar novamente.
 
 As credenciais usam `RABBITMQ_DEFAULT_USER` e `RABBITMQ_DEFAULT_PASS`; o host pode ser definido com `RABBITMQ_HOST`. Para inspecionar mensagens pendentes e a DLQ, use a interface de gerenciamento do RabbitMQ documentada na seção de execução Docker.
 

@@ -90,7 +90,7 @@ public class ItemController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Adicionar ao estoque", description = "Adiciona uma quantidade de itens ao estoque")
+    @Operation(summary = "Adicionar ao estoque", description = "Adiciona itens ao estoque; quando novoItem=true, registra uma despesa de compra no financeiro")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "Adicionado com sucesso"),
             @ApiResponse(responseCode = "400", description = "Dados inválidos")

@@ -28,7 +28,12 @@ public class NotificationConsumer {
                 || !StringUtils.hasText(event.title())
                 || !StringUtils.hasText(event.message())
                 || !StringUtils.hasText(event.type())
-                || !StringUtils.hasText(event.level())) {
+                || !StringUtils.hasText(event.level())
+                || event.userId() == null
+                || !StringUtils.hasText(event.severidade())
+                || !StringUtils.hasText(event.entidadeTipo())
+                || event.entidadeId() == null
+                || !StringUtils.hasText(event.acaoTipo())) {
             throw new IllegalArgumentException("Evento de notificação inválido");
         }
         if ("APPOINTMENT_UPCOMING".equals(event.eventType()) || "APPOINTMENT_CANCELLED".equals(event.eventType())) {
@@ -63,7 +68,12 @@ public class NotificationConsumer {
                 event.message(),
                 event.type(),
                 event.level(),
-                event.eventId()));
+                event.eventId(),
+                event.userId(),
+                event.eventType(),
+                event.entidadeTipo(),
+                event.entidadeId(),
+                event.acaoTipo()));
         log.info("[NOTIF-CONSUME] Notificação persistida com sucesso para evento {}", event.eventId());
     }
 

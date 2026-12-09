@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.CreationTimestamp;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -37,7 +36,6 @@ public class Transacao {
     @Enumerated(EnumType.STRING)
     private CategoriaTransacao categoria;
 
-    @CreationTimestamp
     private LocalDateTime dataCriacao;
 
     @ManyToOne
@@ -54,6 +52,13 @@ public class Transacao {
     @OneToOne
     @JoinColumn(name = "sessao_id")
     private Agendamento sessao;
+
+    @PrePersist
+    private void definirDataCriacao() {
+        if (dataCriacao == null) {
+            dataCriacao = LocalDateTime.now();
+        }
+    }
 
     @Override
     public String toString() {

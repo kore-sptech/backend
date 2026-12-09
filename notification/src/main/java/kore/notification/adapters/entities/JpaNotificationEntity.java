@@ -44,6 +44,21 @@ public class JpaNotificationEntity {
     @Column(name = "source_event_id", unique = true, length = 128)
     private String sourceEventId;
 
+    @Column(name = "user_id")
+    private Long userId;
+
+    @Column(name = "event_type", length = 64)
+    private String eventType;
+
+    @Column(name = "entity_type", length = 64)
+    private String entityType;
+
+    @Column(name = "entity_id")
+    private Long entityId;
+
+    @Column(name = "action_type", length = 64)
+    private String actionType;
+
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     private NotificationType type;

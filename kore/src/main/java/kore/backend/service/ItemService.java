@@ -63,6 +63,11 @@ public class ItemService {
 
     @Transactional
     public List<Item> adicionarEstoque(ItemDTO itemDTO, Integer quantidade, Long fkProduto) {
+        boolean compra = Boolean.TRUE.equals(itemDTO.novoItem());
+        if (compra && (itemDTO.valorUnitario() == null || itemDTO.valorUnitario().signum() <= 0)) {
+            throw new IllegalArgumentException("Informe um valor unitário maior que zero para a compra.");
+        }
+
         Produto produto = itemValidationService.buscarProdutoOuLancar(fkProduto);
         List<Item> estoque = new ArrayList<>();
         for (int i = 0; i < quantidade; i++) {
@@ -74,7 +79,7 @@ public class ItemService {
 
         List<Item> salvos = itemRepository.saveAll(estoque);
 
-        if (Boolean.TRUE.equals(itemDTO.novoItem()) && itemDTO.valorUnitario() != null) {
+        if (compra) {
             BigDecimal valorTotal = itemDTO.valorUnitario().multiply(BigDecimal.valueOf(quantidade));
             Usuario usuario = usuarioRepository.findById(produto.getFkUsuario())
                     .orElseThrow(() -> new RecursoNaoEncontradoException("Usuário não encontrado", produto.getFkUsuario()));
@@ -140,7 +145,7 @@ public class ItemService {
                 String.format("O produto %s atingiu %d itens disponíveis (limite: %d).",
                         produto.getNome(), quantidadeAtual, limite),
                 "STOCK",
-                "WARNING",
+                "CRITICAL",
                 null,
                 null,
                 null,

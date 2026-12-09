@@ -113,9 +113,11 @@ public class ProdutoController {
         }
     }
 
-    @Operation(summary = "Remoção de produto", description = "Remove o produto do usuário")
+    @Operation(summary = "Remoção de produto", description = "Remove o produto do usuário somente se não houver transações financeiras vinculadas")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Produto removido com sucesso"),
+            @ApiResponse(responseCode = "404", description = "Produto não encontrado para este usuário"),
+            @ApiResponse(responseCode = "409", description = "Produto possui transações financeiras; o histórico será preservado"),
             @ApiResponse(responseCode = "503", description = "Erro ao acessar o banco")
     })
     @DeleteMapping("/{fkUsuario}/{id}")
@@ -123,13 +125,10 @@ public class ProdutoController {
             @PathVariable Long fkUsuario,
             @PathVariable Long id) {
         try {
-            // O serviço precisará ser atualizado para validar/receber o fkUsuario
             produtoService.deletarProduto(fkUsuario, id);
             return ResponseEntity.noContent().build();
-        } catch (Exception e) {
-            if (e instanceof DataAccessException)
-                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
+        } catch (DataAccessException e) {
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
         }
     }
 

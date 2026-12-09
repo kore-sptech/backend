@@ -2,10 +2,12 @@ package kore.backend.service;
 
 import jakarta.transaction.Transactional;
 import kore.backend.dto.produto.ProdutoDTO;
+import kore.backend.exception.ProdutoComTransacoesException;
 import kore.backend.exception.RecursoNaoEncontradoException;
 import kore.backend.mapper.ProdutoMapper;
 import kore.backend.model.Produto;
 import kore.backend.repository.ProdutoRepository;
+import kore.backend.repository.TransacaoRepository;
 import kore.backend.service.policy.ProdutoPolicy;
 import kore.backend.service.validation.CategoriaValidationService;
 import org.springframework.stereotype.Service;
@@ -19,15 +21,18 @@ import java.util.List;
 @Service
 public class ProdutoService {
     private final ProdutoRepository produtoRepository;
+    private final TransacaoRepository transacaoRepository;
     private final CategoriaValidationService categoriaValidationService;
     private final ProdutoPolicy produtoPolicy;
     private final S3StorageService s3StorageService;
 
     public ProdutoService(ProdutoRepository produtoRepository,
+            TransacaoRepository transacaoRepository,
             CategoriaValidationService categoriaValidationService,
             ProdutoPolicy produtoPolicy,
             S3StorageService s3StorageService) {
         this.produtoRepository = produtoRepository;
+        this.transacaoRepository = transacaoRepository;
         this.categoriaValidationService = categoriaValidationService;
         this.produtoPolicy = produtoPolicy;
         this.s3StorageService = s3StorageService;
@@ -109,6 +114,9 @@ public class ProdutoService {
     @Transactional
     public void deletarProduto(Long fkUsuario, Long id) {
         Produto p = produtoPolicy.validarProdutoDoUsuario(id, fkUsuario);
+        if (transacaoRepository.countByProduto_Id(id) > 0) {
+            throw new ProdutoComTransacoesException(id);
+        }
         produtoRepository.delete(p);
     }
 }

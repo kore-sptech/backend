@@ -1,5 +1,7 @@
 package kore.backend.service.policy;
 
+import java.util.Objects;
+
 import kore.backend.model.Agendamento;
 import kore.backend.model.Usuario;
 import kore.backend.model.enums.StatusAgendamento;
@@ -12,8 +14,8 @@ public enum AgendamentoStatusTransition {
         }
 
         @Override
-        public void validatePagamento(Agendamento agendamento) {
-            // sem restrição extra além de status válido
+        public void validatePagamento(Agendamento agendamento, Usuario usuario) {
+            assertOwner(agendamento, usuario);
         }
 
         @Override
@@ -28,8 +30,8 @@ public enum AgendamentoStatusTransition {
         }
 
         @Override
-        public void validatePagamento(Agendamento agendamento) {
-            // sem restrição extra além de status válido
+        public void validatePagamento(Agendamento agendamento, Usuario usuario) {
+            assertOwner(agendamento, usuario);
         }
 
         @Override
@@ -44,8 +46,8 @@ public enum AgendamentoStatusTransition {
         }
 
         @Override
-        public void validatePagamento(Agendamento agendamento) {
-            // pagamento já confirmado está em outra transição
+        public void validatePagamento(Agendamento agendamento, Usuario usuario) {
+            assertOwner(agendamento, usuario);
         }
 
         @Override
@@ -60,7 +62,7 @@ public enum AgendamentoStatusTransition {
         }
 
         @Override
-        public void validatePagamento(Agendamento agendamento) {
+        public void validatePagamento(Agendamento agendamento, Usuario usuario) {
             throw new IllegalArgumentException("Este agendamento já está confirmado");
         }
 
@@ -76,7 +78,7 @@ public enum AgendamentoStatusTransition {
         }
 
         @Override
-        public void validatePagamento(Agendamento agendamento) {
+        public void validatePagamento(Agendamento agendamento, Usuario usuario) {
             throw new IllegalArgumentException("Não é possível confirmar o pagamento de um agendamento cancelado");
         }
 
@@ -87,7 +89,7 @@ public enum AgendamentoStatusTransition {
     };
 
     public abstract void validateConfirmacao(Agendamento agendamento, Usuario usuario);
-    public abstract void validatePagamento(Agendamento agendamento);
+    public abstract void validatePagamento(Agendamento agendamento, Usuario usuario);
     public abstract void validateCancelamento(Agendamento agendamento);
 
     public static AgendamentoStatusTransition from(StatusAgendamento status) {
@@ -105,7 +107,9 @@ public enum AgendamentoStatusTransition {
     }
 
     private static void assertOwner(Agendamento agendamento, Usuario usuario) {
-        if (!agendamento.getUsuario().getId().equals(usuario.getId())) {
+        if (agendamento.getUsuario() == null || usuario == null
+                || agendamento.getUsuario().getId() == null || usuario.getId() == null
+                || !Objects.equals(agendamento.getUsuario().getId(), usuario.getId())) {
             throw new IllegalArgumentException("Usuário não autorizado para confirmar este agendamento");
         }
     }

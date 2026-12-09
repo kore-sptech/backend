@@ -20,6 +20,8 @@ public interface TransacaoRepository extends JpaRepository<Transacao, Long>, Jpa
                                                                                                                    // Adicionado
                                                                                                                    // JpaSpecificationExecutor
 
+        long countByProduto_Id(Long produtoId);
+
         Page<Transacao> findAll(Pageable pageable);
 
         List<Transacao> findByUsuario(Usuario usuario);

@@ -12,12 +12,13 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Random;
 
 @Component
@@ -165,7 +166,16 @@ public class DatabaseSeeder implements CommandLineRunner {
         List<Produto> produtosCriados = new ArrayList<>();
         List<Item> itensCriticosCriados = new ArrayList<>();
 
-        for (ProdutoSeedData data : dadosProdutos) {
+        int primeiroProdutoCritico = random.nextInt(dadosProdutos.size());
+        int segundoProdutoCritico = random.nextInt(dadosProdutos.size() - 1);
+        if (segundoProdutoCritico >= primeiroProdutoCritico) {
+            segundoProdutoCritico++;
+        }
+
+        for (int indiceProduto = 0; indiceProduto < dadosProdutos.size(); indiceProduto++) {
+            ProdutoSeedData data = dadosProdutos.get(indiceProduto);
+            boolean estoqueCritico = indiceProduto == primeiroProdutoCritico
+                    || indiceProduto == segundoProdutoCritico;
             Produto produto = new Produto();
             produto.setNome(data.nome);
             produto.setDescricao(data.descricao);
@@ -191,12 +201,14 @@ public class DatabaseSeeder implements CommandLineRunner {
                     valorUnitario += 0.50;
                 }
                 item.setValorUnitario(BigDecimal.valueOf(valorUnitario));
-                item.setSeAtivo(true);
+                item.setSeAtivo(!estoqueCritico || j < 2);
 
                 LocalDateTime dtEntrada = LocalDateTime.now().minusDays(random.nextInt(60));
                 item.setDataEntrada(dtEntrada);
 
-                if (j % 5 == 0) {
+                if (estoqueCritico && j < 2) {
+                    item.setDataValidade(LocalDateTime.now().plusDays(random.nextInt(300) + 30));
+                } else if (j % 5 == 0) {
                     item.setDataValidade(LocalDateTime.now().plusDays(random.nextInt(10) + 1));
                 } else if (j % 12 == 0) {
                     item.setDataValidade(LocalDateTime.now().minusDays(random.nextInt(5) + 1));
@@ -219,9 +231,10 @@ public class DatabaseSeeder implements CommandLineRunner {
             }
         }
 
+        LocalDate hoje = LocalDate.now();
+
         // 3. Agendamentos sem conflito de horário (espaçamento variável de 15 min, 30
         // min ou 1h, término entre 20h e 21h)
-        LocalDate hoje = LocalDate.now();
         LocalDate inicioMes = hoje.withDayOfMonth(1);
         int diasNoMes = hoje.lengthOfMonth();
 
@@ -336,6 +349,64 @@ public class DatabaseSeeder implements CommandLineRunner {
                 if (horarioAtual.isAfter(LocalTime.of(20, 30))) {
                     break;
                 }
+            }
+        }
+
+        List<Agendamento> sessoesDezembro = agendamentosCriados.stream()
+                .filter(agendamento -> agendamento.getStatus() == StatusAgendamento.CONFIRMADO_PAGAMENTO)
+                .filter(agendamento -> agendamento.getInicio().getYear() == hoje.getYear()
+                        && agendamento.getInicio().getMonthValue() == 12)
+                .toList();
+
+        for (int mes = 8; mes < 12; mes++) {
+            LocalDate primeiroDiaMes = LocalDate.of(hoje.getYear(), mes, 1);
+            int diasNoMesHistorico = primeiroDiaMes.lengthOfMonth();
+            int variacaoPercentual = 90 + random.nextInt(21);
+
+            for (int indiceSessao = 0; indiceSessao < sessoesDezembro.size(); indiceSessao++) {
+                Agendamento sessaoDezembro = sessoesDezembro.get(indiceSessao);
+                int duracaoMinutos = (int) Duration.between(sessaoDezembro.getInicio(), sessaoDezembro.getFim())
+                        .toMinutes();
+                LocalTime horarioInicio = LocalTime.of(10, 0).plusHours(4L * (indiceSessao / diasNoMesHistorico));
+                LocalDateTime inicioSessao = primeiroDiaMes.plusDays(indiceSessao % diasNoMesHistorico)
+                        .atTime(horarioInicio);
+                LocalDateTime fimSessao = inicioSessao.plusMinutes(duracaoMinutos);
+                if (fimSessao.toLocalTime().isAfter(LocalTime.of(21, 0))) {
+                    break;
+                }
+
+                BigDecimal preco = sessaoDezembro.getPreco()
+                        .multiply(BigDecimal.valueOf(variacaoPercentual))
+                        .divide(BigDecimal.valueOf(100), 2, RoundingMode.HALF_UP);
+
+                Agendamento sessaoHistorica = new Agendamento();
+                sessaoHistorica.setCliente(sessaoDezembro.getCliente());
+                sessaoHistorica.setTelefone(sessaoDezembro.getTelefone());
+                sessaoHistorica.setPreco(preco);
+                sessaoHistorica.setFormaPagamento(sessaoDezembro.getFormaPagamento());
+                sessaoHistorica.setInicio(inicioSessao);
+                sessaoHistorica.setFim(fimSessao);
+                sessaoHistorica.setStatus(StatusAgendamento.CONFIRMADO_PAGAMENTO);
+                sessaoHistorica.setUsuario(usuario);
+                Agendamento sessaoSalva = agendamentoRepository.save(sessaoHistorica);
+
+                AgendamentoRef referencia = referenciasAgendamento
+                        .get(random.nextInt(referenciasAgendamento.size()));
+                Transacao transacao = new Transacao();
+                transacao.setValor(preco);
+                transacao.setNome("Sessão: " + referencia.servico + " — " + sessaoDezembro.getCliente());
+                transacao.setTipo(TipoTransacao.ENTRADA);
+                transacao.setCategoria(CategoriaTransacao.SESSAO);
+                transacao.setUsuario(usuario);
+                transacao.setSessao(sessaoSalva);
+                transacao.setDataCriacao(inicioSessao);
+                transacaoRepository.save(transacao);
+
+                Foto foto = new Foto();
+                foto.setNome("Referência: " + referencia.servico + " (" + sessaoDezembro.getCliente() + ")");
+                foto.setImageUrl(referencia.imagem);
+                foto.setAgendamento(sessaoSalva);
+                fotoRepository.save(foto);
             }
         }
 

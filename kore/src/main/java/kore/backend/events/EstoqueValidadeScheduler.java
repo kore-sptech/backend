@@ -95,7 +95,7 @@ public class EstoqueValidadeScheduler {
                     String.format("O produto %s tem %d unidade(s) VENCIDA(S) ainda ativa(s). Remova-as imediatamente.",
                             nomeProduto, itens.size()),
                     "STOCK",
-                    "ERROR",
+                    "CRITICAL",
                     null,
                     null,
                     null,

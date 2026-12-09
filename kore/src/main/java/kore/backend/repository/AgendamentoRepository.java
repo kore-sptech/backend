@@ -33,6 +33,11 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, Long> 
                         LocalDateTime fim,
                         StatusAgendamento statusAgendamento);
 
+        List<Agendamento> findByInicioBetweenAndStatusNot(
+                        LocalDateTime inicio,
+                        LocalDateTime fim,
+                        StatusAgendamento statusAgendamento);
+
         List<Agendamento> findByInicioBetweenAndUsuario(
                         LocalDateTime inicio,
                         LocalDateTime fim,

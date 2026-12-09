@@ -22,10 +22,10 @@ Realizar a integração do domínio de notificação com os domínios de produto
 
 ### Estado atual e escopo
 
-- A API principal (`kore`) já verifica agendamentos periodicamente em `AgendamentoScheduler` e publica um evento interno do Spring. `NotificacaoObserver` persiste uma notificação no modelo `kore.backend.model.Notificacao` e envia o evento por SSE. Esse fluxo não publica no RabbitMQ.
-- O microsserviço `notification` já tem `NotificationConsumer`, configuração RabbitMQ, `EmitNotificationUseCase` e repositório para persistir no modelo `kore.notification.entities.Notification`. Atualmente o consumidor apenas registra o conteúdo recebido no log; a fila e o binding configurados não representam os tipos de evento de negócio.
-- A API já armazena `Produto.qtdMinAlerta`, que é o limiar de estoque. O estoque deve ser calculado pelos itens ativos do produto; confirmar que essa é a semântica de negócio antes de publicar alertas.
-- Há dois modelos/tabelas de notificação independentes. Para os eventos desta integração, usar como destino de persistência o modelo e o repositório já pertencentes ao microsserviço `notification`; não criar uma terceira modelagem. Antes de retirar qualquer persistência/SSE de `NotificacaoObserver`, preservar ou substituir explicitamente o comportamento existente da API.
+- A API principal (`kore`) verifica agendamentos próximos e preserva o fluxo local de `NotificacaoObserver`/SSE, além de publicar eventos versionados pela outbox RabbitMQ.
+- O microsserviço `notification` valida, deduplica e persiste os eventos de agendamento, estoque baixo e validade na tabela `notifications`. A API autenticada do serviço permite consultar e atualizar notificações por usuário.
+- O estoque é calculado pelos itens ativos do produto e cruza `Produto.qtdMinAlerta` apenas na transição de acima para igual/abaixo do limite; quando o valor é nulo, o Kore mantém o fallback 5.
+- Há dois modelos/tabelas de notificação independentes. A interface combina o histórico local do Kore e o do microsserviço; o `userId` dos eventos é preservado para leitura e ações isoladas por usuário.
 - Alterações ficam limitadas ao fluxo API → RabbitMQ → microsserviço de notificações e aos testes/documentação diretamente relacionados. Não alterar o contrato SSE existente, salvo se necessário e com cobertura de regressão.
 
 ### Fluxos de negócio

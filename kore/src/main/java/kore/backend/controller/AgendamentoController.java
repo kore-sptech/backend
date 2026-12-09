@@ -90,7 +90,7 @@ public class AgendamentoController {
         return ResponseEntity.noContent().build();
     }
 
-    @Operation(summary = "Confirmar pagamento do agendamento", description = "Marca o pagamento do agendamento como confirmado")
+    @Operation(summary = "Confirmar pagamento do agendamento", description = "Confirma o pagamento e registra a entrada financeira vinculada à sessão")
     @ApiResponses(value = {
             @ApiResponse(responseCode = "204", description = "Pagamento confirmado com sucesso"),
             @ApiResponse(responseCode = "404", description = "Agendamento não encontrado")

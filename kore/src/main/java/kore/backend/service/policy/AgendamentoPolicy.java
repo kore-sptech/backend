@@ -33,9 +33,9 @@ public class AgendamentoPolicy {
                 .validateConfirmacao(agendamento, usuario);
     }
 
-    public void validarPagamento(Agendamento agendamento) {
+    public void validarPagamento(Agendamento agendamento, Usuario usuario) {
         AgendamentoStatusTransition.from(agendamento.getStatus())
-                .validatePagamento(agendamento);
+                .validatePagamento(agendamento, usuario);
     }
 
     public void validarCancelamento(Agendamento agendamento) {

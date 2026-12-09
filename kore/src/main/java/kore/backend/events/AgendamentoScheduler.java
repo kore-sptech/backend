@@ -19,6 +19,8 @@ import java.time.LocalDateTime;
 @Slf4j
 public class AgendamentoScheduler {
 
+    private static final long JANELA_LEMBRETE_HORAS = 24;
+
     private final ServerSentEventService sseService;
 
     private final AgendamentoRepository agendamentoRepository;
@@ -31,10 +33,10 @@ public class AgendamentoScheduler {
     @Scheduled(fixedDelayString = "${app.notification.appointment-poll-interval-ms:10000}")
     public void verificarAgendamentosProximos() {
         LocalDateTime agora = LocalDateTime.now();
-        LocalDateTime janelaFim = agora.plusMinutes(15);
+        LocalDateTime janelaFim = agora.plusHours(JANELA_LEMBRETE_HORAS);
 
         agendamentoRepository
-                .findByInicioBetweenAndStatus(agora, janelaFim, StatusAgendamento.PENDENTE)
+                .findByInicioBetweenAndStatusNot(agora, janelaFim, StatusAgendamento.CANCELADO)
                 .forEach(agendamento -> {
                     // Mantém evento in-process para SSE direto no kore
                     eventPublisher.publishEvent(new AgendamentoProximoEvent(this, agendamento.getId()));
